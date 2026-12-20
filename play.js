@@ -72,18 +72,128 @@ function draw(){
  let top='<header><span>Лесная &nbsp; / &nbsp; Дело 01</span>'+(state?btn('leave','Выйти','mini'):'<span>2 игрока</span>')+'</header>'
  let html=''
  if(!state)html=art()+'<small>19 декабря · 2011 / 2026</small><h1>Пятый путь</h1><p>Пятнадцать лет назад на станции исчезла Вера. Сегодня её дочь поймала по рации голос из той ночи.</p>'+btn('new','Создать партию · 2011')+'<form class="line"><input aria-label="Код партии" maxlength="7" placeholder="Код партии" autocapitalize="characters" required><button class="alt">Войти · 2026</button></form><p class="wait">Два экрана, одна история. Разговаривайте вслух или по телефону. Таймера нет.</p>'
- else if(!paired)html=art()+'<small>2011 · Дежурный</small><h2>Проверка связи</h2><p>На втором устройстве откройте эту же игру и введите код.</p><article><small>Код партии</small><div class="big">'+id+'</div>'+btn('copy','Скопировать приглашение','alt')+'</article><p class="pulse">Ждём сигнала из 2026 года…</p><a style="color:var(--a)" href="?second" target="_blank" rel="noopener">Открыть второй экран на этом устройстве</a>'
+ else if(!paired)html=art()+'<small>'+(r?'2026 · Лида':'2011 · Дежурный')+'</small><h2>Проверка связи</h2><p>'+(r?'Подключаемся к дежурному.':'На втором устройстве откройте эту же игру и введите код.')+'</p><article><small>Код партии</small><div class="big">'+id+'</div>'+btn('copy','Скопировать приглашение','alt')+'</article><p class="pulse">'+(r?'Ждём сигнала из 2011 года…':'Ждём сигнала из 2026 года…')+'</p><a style="color:var(--a)" href="?second" target="_blank" rel="noopener">Открыть второй экран на этом устройстве</a>'
  else{
- const turn=s%2===r,scene=story[s]
+ const turn=state.manual||s%2===r,scene=story[s]
  html='<div class="line" style="margin-top:16px"><small>'+ (r?'2026 · Лида':'2011 · Дежурный')+'</small><small>'+id+'</small></div><div class="meter">'+story.map((_,i)=>'<i class="'+(i<=s?'on':'')+'"></i>').join('')+'</div>'+art(true,r)
  if(s>=7)html+='<small>Эпилог · '+(s-6)+' из 2</small><h2>'+end[s-7][0]+'</h2><p>'+end[s-7][1+r]+'</p><article>Прочитайте друг другу свои концовки.</article>'+btn('leave','На главную')
- else html+='<small>Глава '+(s+1)+' / 7</small><h2>'+scene[0]+'</h2><p>'+scene[1+r]+'</p>'+paper(scene[3+r])+'<article><small>'+(turn?'Твой ход':'Ход напарника')+'</small><p>'+scene[5+r]+'</p>'+(turn?(s===6?btn('1','Сохранить новую линию')+btn('2','Вернуть исходную','alt'):'<form class="line"><input aria-label="Ответ" required autocomplete="off" '+(s===4?'placeholder="Фамилия"':'placeholder="Код" inputmode="numeric"')+'><button>Проверить</button></form>'):'<div class="wait pulse">На связи · ждём ответ</div>')+'</article><details><summary>Подсказка</summary><p>'+scene[7]+'</p><details><summary>Показать решение</summary><p>'+scene[8]+'</p></details></details>'
+ else html+='<small>Глава '+(s+1)+' / 7</small><h2>'+scene[0]+'</h2><p>'+scene[1+r]+'</p>'+paper(scene[3+r])+'<article><small>'+(turn?'Твой ход':'Ход напарника')+'</small><p>'+scene[5+r]+(state.manual&&s%2!==r?'<br>Повтори ответ напарника.':'')+'</p>'+(turn?(s===6?btn('1','Сохранить новую линию')+btn('2','Вернуть исходную','alt'):'<form class="line"><input aria-label="Ответ" required autocomplete="off" '+(s===4?'placeholder="Фамилия"':'placeholder="Код" inputmode="numeric"')+'><button>Проверить</button></form>'):'<div class="wait pulse">На связи · ждём ответ</div>')+'</article><details><summary>Подсказка</summary><p>'+scene[7]+'</p><details><summary>Показать решение</summary><p>'+scene[8]+'</p></details></details>'
  if(s)html+='<details><summary>Журнал расследования</summary>'+story.slice(0,s).map(x=>'<p>'+x[1+r]+'</p>'+paper(x[3+r],false)).join('')+'</details>'
  }
  root.innerHTML=top+'<section class="scene">'+html+'<div role="status" id="msg" class="err"></div></section>'
  window.scrollTo(0,0)
 }
 function message(m){document.querySelector('#msg').textContent=m}
+if(document.body.dataset.mode==='pages'){
+const saveName=slot+'pages'
+let peer,link,connected=false,delayed,attempt=0
+function stop(){
+ attempt++;clearTimeout(delayed);connected=false
+ const p=peer;link=peer=null;p?.destroy()
+}
+function save(){localStorage[saveName]=JSON.stringify(state)}
+function render(){
+ draw()
+ const box=document.querySelector('#msg')
+ if(!state){
+  box.insertAdjacentHTML('beforebegin','<details><summary>Игра без подключения</summary><p>Откройте игру на двух экранах, выберите разные годы и вводите общий ответ на каждом. Прогресс хранится на этом устройстве.</p>'+btn('past','Дежурный · 2011','alt')+btn('now','Лида · 2026','alt')+'</details><p class="wait">Для связи браузеров по коду используется PeerJS Cloud. Передавайте код только напарнику.</p>')
+ }else if(!state.manual&&state.step<7){
+  box.insertAdjacentHTML('beforebegin','<p class="wait" id="net"></p>'+btn('retry','Восстановить связь','mini')+' '+btn('manual','Играть вслух','mini'))
+  net()
+ }else if(state.manual&&state.step<7){
+  box.insertAdjacentHTML('beforebegin','<p class="wait">Игра вслух · Введите одинаковый ответ на обоих экранах. Договоритесь о финале вместе.</p>')
+ }
+}
+function net(){
+ const el=document.querySelector('#net')
+ if(el)el.textContent=connected?'Напарник на связи':(peer?.open&&state?.role===0?'Комната открыта. Ждём второй экран.':'Соединяем экраны…')
+ const retry=root.querySelector('[data-op=retry]')
+ if(retry)retry.hidden=connected
+}
+function start(role,manual=false,step=0){
+ stop()
+ if(!manual&&!/^[A-Z2-9]{7}$/.test(id))return message('Введите семь знаков кода')
+ state={role,manual,id:manual?'Вслух':id,step,paired:manual||step>0}
+ id=state.id
+ save();render()
+ if(!manual&&step<7)connect()
+}
+function connect(){
+ stop()
+ const a=attempt
+ const fail=()=>{
+ if(a!==attempt)return
+ stop()
+ if(state.role===1&&!state.paired){state=null;delete localStorage[saveName];render()}
+ else net()
+ message('Нет связи. Проверьте код и сеть. Можно продолжить в режиме «Игра вслух» на обоих экранах.')
+ }
+ delayed=setTimeout(fail,15000)
+ try{
+ const room='fifthtrack-v1-'+id
+ const p=peer=(state.role===0?new Peer(room,{debug:0}):new Peer({debug:0}))
+ function attach(c){
+ if(a!==attempt||link?.open){c.close();return}
+ link=c
+ c.on('open',()=>{
+ if(a!==attempt||link!==c){c.close();return}
+ connected=true;clearTimeout(delayed)
+ state.paired=true;save();render();c.send({step:state.step})
+ })
+ c.on('data',data=>{
+ if(a!==attempt||c!==link||!connected)return
+ const v=data?.step
+ if(Number.isInteger(v)&&v>state.step&&v<=8){state.step=v;save();render()}
+ })
+ c.on('close',()=>{if(a===attempt&&c===link&&state.step<7)fail()})
+ c.on('error',()=>{if(c===link)fail()})
+ }
+ p.on('error',fail)
+ p.on('open',()=>{
+ if(a!==attempt)return
+ if(!state.role){clearTimeout(delayed);net()}
+ else attach(p.connect(room,{reliable:true}))
+ })
+ if(!state.role)p.on('connection',attach)
+ }catch{fail()}
+}
+function answer(v){
+ const s=state.step
+ if(s>=7)return
+ if(!state.manual&&(!connected||!link?.open))return message('Нет связи с напарником. Восстановите соединение или выберите игру вслух.')
+ if(!state.manual&&state.role!==s%2)return
+ if(s<6&&v!==story[s][8].toLowerCase())return message('Не сходится. Сверьте улики ещё раз.')
+ if(s===6&&!['1','2'].includes(v))return
+ const step=s===6&&v==='2'?8:s+1
+ if(!state.manual)link.send({step})
+ state.step=step;save();render()
+}
+root.onsubmit=e=>{
+ e.preventDefault()
+ const v=e.target.querySelector('input').value.trim().toLowerCase().replace(/[: ]/g,'')
+ if(!state){id=v.toUpperCase();start(1)}
+ else answer(v)
+}
+root.onclick=async e=>{
+ const op=e.target.dataset.op
+ if(!op)return
+ if(op==='new'){id=Array.from(crypto.getRandomValues(new Uint8Array(7)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');start(0)}
+ if(op==='past'||op==='now')start(op==='now'?1:0,true)
+ if(op==='manual')start(state.role,true,state.step)
+ if(op==='retry'){message('');connect();net()}
+ if(op==='copy'){
+ const t=location.origin+location.pathname+' · '+id
+ try{await navigator.clipboard.writeText(t);message('Скопировано')}catch{prompt('Приглашение',t)}
+ }
+ if(op==='leave'&&(state.step>=7||confirm('Завершить игру на этом экране и сбросить прогресс?'))){
+ stop();delete localStorage[saveName];state=null;id='';render()
+ }
+ if((op==='1'||op==='2')&&confirm('Подтвердить общий выбор?'))answer(op)
+}
+try{const old=JSON.parse(localStorage[saveName]);if(old&&(old.manual||/^[A-Z2-9]{7}$/.test(old.id))){id=old.id;start(old.role,old.manual,old.step)}}catch{}
+if(!state)render()
+return
+}
 async function request(op,value=''){
  if(busy){if(op==='sync')return;return setTimeout(()=>{if(op!=='act'||state?.step===pending)request(op,value)},180)}
  busy=true
