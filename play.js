@@ -86,9 +86,9 @@ function draw(){
 function message(m){document.querySelector('#msg').textContent=m}
 if(document.body.dataset.mode==='pages'){
 const saveName=slot+'pages'
-let peer,link,connected=false,delayed,attempt=0
+let channel,ping,peer,link,connected=false,delayed,attempt=0
 function stop(){
- attempt++;clearTimeout(delayed);connected=false
+ attempt++;clearTimeout(delayed);clearInterval(ping);channel?.close();channel=null;connected=false
  const p=peer;link=peer=null;p?.destroy()
 }
 function save(){localStorage[saveName]=JSON.stringify(state)}
@@ -122,13 +122,32 @@ function connect(){
  stop()
  const a=attempt
  const fail=()=>{
- if(a!==attempt)return
+ if(a!==attempt||link?.local)return
  stop()
- if(state.role===1&&!state.paired){state=null;delete localStorage[saveName];render()}
- else net()
+ net()
  message('Нет связи. Проверьте код и сеть. Можно продолжить в режиме «Игра вслух» на обоих экранах.')
  }
- delayed=setTimeout(fail,15000)
+ if(typeof BroadcastChannel!=='undefined'){
+  const bc=channel=new BroadcastChannel('rail-pair-'+id)
+  const send=kind=>bc.postMessage({role:state.role,kind,step:state.step})
+  bc.onmessage=({data})=>{
+   if(a!==attempt||channel!==bc||data?.role!==1-state.role||!Number.isInteger(data.step)||data.step<0||data.step>8)return
+   if(connected&&!link?.local)return
+   const first=!connected
+   if(first){
+    clearTimeout(delayed);clearInterval(ping)
+    connected=true;state.paired=true
+    link={local:true,open:true,send:({step})=>bc.postMessage({role:state.role,step,kind:'step'})}
+   }
+   const advance=data.step>state.step
+   if(advance)state.step=data.step
+   if(first||advance){save();render()}
+   if(data.kind==='hello')send('ready')
+  }
+  send('hello')
+  ping=setInterval(()=>send('hello'),1000)
+ }
+ delayed=setTimeout(fail,20000)
  try{
  const room='fifthtrack-v1-'+id
  const p=peer=(state.role===0?new Peer(room,{debug:0}):new Peer({debug:0}))
@@ -137,6 +156,7 @@ function connect(){
  link=c
  c.on('open',()=>{
  if(a!==attempt||link!==c){c.close();return}
+ clearInterval(ping);channel?.close();channel=null
  connected=true;clearTimeout(delayed)
  state.paired=true;save();render();c.send({step:state.step})
  })
@@ -150,8 +170,8 @@ function connect(){
  }
  p.on('error',fail)
  p.on('open',()=>{
- if(a!==attempt)return
- if(!state.role){clearTimeout(delayed);net()}
+ if(a!==attempt||link?.local)return
+ if(!state.role){clearTimeout(delayed);clearInterval(ping);net()}
  else attach(p.connect(room,{reliable:true}))
  })
  if(!state.role)p.on('connection',attach)
